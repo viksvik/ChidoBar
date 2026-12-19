@@ -1,0 +1,167 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-zinc-950 text-zinc-100 font-sans antialiased;
+  }
+}
+
+@keyframes modal-pop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.modal-pop {
+  animation: modal-pop 0.18s ease-out;
+}
+
+.brand-logo-frame {
+  position: relative;
+  width: 240px;
+  height: 88px;
+  overflow: hidden;
+  background: #09090b;
+}
+.brand-logo-image {
+  position: absolute;
+  top: -155px;
+  left: 50%;
+  width: 300px;
+  max-width: none;
+  height: auto;
+  transform: translateX(-50%);
+}
+
+.category-slider {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #52525b transparent;
+}
+.category-slider::-webkit-scrollbar {
+  height: 5px;
+}
+.category-slider::-webkit-scrollbar-track {
+  background: transparent;
+}
+.category-slider::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: #52525b;
+}
+
+/* ---------- Ticket térmico 80mm ---------- */
+@page {
+  size: 80mm auto;
+  margin: 0;
+}
+
+.print-root {
+  display: none;
+}
+
+@media print {
+  html,
+  body,
+  #root {
+    width: 80mm !important;
+    min-width: 80mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+  .screen-root {
+    display: none !important;
+  }
+  .print-root {
+    display: block !important;
+    width: 80mm !important;
+    min-width: 80mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+}
+
+.ticket {
+  box-sizing: border-box;
+  width: 80mm;
+  min-width: 80mm;
+  margin: 0;
+  padding: 4mm;
+  font-family: Arial, Helvetica, sans-serif;
+  color: #000000;
+  background: #ffffff;
+}
+.ticket h1 {
+  font-size: 18px;
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: 2px;
+}
+.ticket .meta {
+  font-size: 12px;
+  font-weight: 700;
+}
+.ticket table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.ticket th {
+  font-size: 12px;
+  font-weight: 700;
+  border-bottom: 1px solid #000;
+  padding: 2px 0;
+  text-align: left;
+}
+.ticket td {
+  padding: 2px 0;
+  vertical-align: top;
+}
+.ticket .r {
+  text-align: right;
+  white-space: nowrap;
+}
+.ticket .sep {
+  border-top: 1px dashed #000;
+  margin: 6px 0;
+}
+.ticket .total {
+  font-size: 18px;
+  font-weight: 700;
+}
+.ticket .paid-line {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Logo en ticket térmico */
+.ticket-logo-wrap {
+  text-align: center;
+  margin-bottom: 4px;
+  overflow: hidden;
+  height: 28mm;
+  position: relative;
+}
+.ticket-logo {
+  width: 55mm;
+  height: auto;
+  max-width: 100%;
+  display: block;
+  margin: 0 auto;
+  /* recorte similar al header de pantalla */
+  position: relative;
+  top: -12mm;
+}
