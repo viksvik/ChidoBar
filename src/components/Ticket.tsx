@@ -44,8 +44,13 @@ export default function Ticket({ data }: { data: PrintData }) {
               <td style={{ verticalAlign: 'top' }}>{it.qty}</td>
               <td>
                 {it.nombre}
-                {it.esPromoGratis && (
-                  <div style={{ fontSize: 10, fontWeight: 700 }}>PROMO 2x1</div>
+                {(it.esPromoGratis ||
+                  (it.precioOriginal != null &&
+                    it.precioOriginal !== it.precio &&
+                    it.nota)) && (
+                  <div style={{ fontSize: 10, fontWeight: 700 }}>
+                    {it.nota ? `PROMO ${it.nota}` : 'PROMO'}
+                  </div>
                 )}
               </td>
               <td className="r">{fmt(it.precio * it.qty)}</td>

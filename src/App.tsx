@@ -26,12 +26,14 @@ import {
   activePromosForProduct,
   allCategories,
   defaultTableName,
+  effectiveUnitPrice,
+  isQtyPromo,
   nextCodigo,
   normalizeClientName,
   nowDateTime,
   nowTime,
   productCategories,
-  shouldAddFreeOn2x1,
+  qtyPromoParams,
   tableTotals,
   todayISO,
   uid,
@@ -146,46 +148,64 @@ export default function App() {
   ): OrderItem[] => {
     const productRef = { id: p.productId, categorias: p.categorias ?? [] };
     const promos = activePromosForProduct(productRef, promotions);
-    let unitPrice = p.precio;
-    let precioOriginal: number | undefined;
-    let nota: string | undefined;
 
+    // Precio de catálogo base (precio fijo si aplica)
+    let catalogPrice = p.precio;
+    let nota: string | undefined;
     const fixedPromo = promos.find((x) => x.type === 'precio_fijo');
     if (fixedPromo) {
-      precioOriginal = p.precio;
-      unitPrice = fixedPromo.value;
+      catalogPrice = fixedPromo.value;
       nota = fixedPromo.nombre;
     }
 
-    const found = items.find(
+    const qtyPromo = promos.find(isQtyPromo);
+
+    // Quitar líneas gratis legacy del mismo producto
+    let next = items.filter((it) => !(it.productId === p.productId && it.esPromoGratis));
+
+    const found = next.find(
       (it) =>
         it.productId === p.productId &&
         it.nombre === p.nombre &&
-        it.precio === unitPrice &&
         !it.esPromoGratis
     );
 
-    let next = items;
     if (found) {
-      next = items.map((it) => (it.id === found.id ? { ...it, qty: it.qty + 1 } : it));
+      const newQty = found.qty + 1;
+      next = next.map((it) => {
+        if (it.id !== found.id) return it;
+        if (qtyPromo) {
+          const { cada, paga } = qtyPromoParams(qtyPromo);
+          const base = it.precioOriginal ?? catalogPrice;
+          const eff = effectiveUnitPrice(newQty, base, cada, paga);
+          return {
+            ...it,
+            qty: newQty,
+            precio: eff,
+            precioOriginal: base,
+            nota: qtyPromo.nombre,
+          };
+        }
+        return {
+          ...it,
+          qty: newQty,
+          precio: catalogPrice,
+          precioOriginal: fixedPromo ? p.precio : it.precioOriginal,
+          nota: nota ?? it.nota,
+        };
+      });
     } else {
-      next = [
-        ...items,
-        {
-          id: uid(),
-          qty: 1,
-          productId: p.productId,
-          codigo: p.codigo,
-          nombre: p.nombre,
-          precio: unitPrice,
-          precioOriginal,
-          nota,
-        },
-      ];
-    }
-
-    const twoXOne = promos.find((x) => x.type === '2x1');
-    if (twoXOne && shouldAddFreeOn2x1(next, p.productId, twoXOne.value)) {
+      let unitPrice = catalogPrice;
+      let precioOriginal: number | undefined = fixedPromo ? p.precio : undefined;
+      let lineNota = nota;
+      if (qtyPromo) {
+        const { cada, paga } = qtyPromoParams(qtyPromo);
+        unitPrice = effectiveUnitPrice(1, catalogPrice, cada, paga);
+        if (unitPrice !== catalogPrice) {
+          precioOriginal = catalogPrice;
+          lineNota = qtyPromo.nombre;
+        }
+      }
       next = [
         ...next,
         {
@@ -194,10 +214,9 @@ export default function App() {
           productId: p.productId,
           codigo: p.codigo,
           nombre: p.nombre,
-          precio: 0,
-          precioOriginal: p.precio,
-          esPromoGratis: true,
-          nota: twoXOne.nombre,
+          precio: unitPrice,
+          precioOriginal,
+          nota: lineNota,
         },
       ];
     }
@@ -609,52 +628,75 @@ export default function App() {
             onOpenOtros={() => setModal({ kind: 'otros' })}
             onInc={(itemId) => {
               const item = activeTable.items.find((i) => i.id === itemId);
+              if (!item || item.esPromoGratis) return;
+              updateTable(activeTable.id, (t) => {
+                const product = data.products.find((p) => p.id === item.productId);
+                const promos = activePromosForProduct(
+                  {
+                    id: item.productId,
+                    categorias: product ? productCategories(product) : [],
+                  },
+                  data.promotions
+                );
+                const qtyPromo = promos.find(isQtyPromo);
+                // Limpiar líneas gratis legacy del mismo producto
+                let items = t.items.filter(
+                  (it) => !(it.productId === item.productId && it.esPromoGratis)
+                );
+                items = items.map((it) => {
+                  if (it.id !== itemId) return it;
+                  const newQty = it.qty + 1;
+                  if (qtyPromo) {
+                    const { cada, paga } = qtyPromoParams(qtyPromo);
+                    const base = it.precioOriginal ?? it.precio;
+                    const eff = effectiveUnitPrice(newQty, base, cada, paga);
+                    return {
+                      ...it,
+                      qty: newQty,
+                      precio: eff,
+                      precioOriginal: base,
+                      nota: qtyPromo.nombre,
+                    };
+                  }
+                  return { ...it, qty: newQty };
+                });
+                return { ...t, items };
+              });
+            }}
+            onDec={(itemId) => {
+              const item = activeTable.items.find((i) => i.id === itemId);
               if (!item) return;
               updateTable(activeTable.id, (t) => {
-                let items = t.items.map((it) =>
-                  it.id === itemId ? { ...it, qty: it.qty + 1 } : it
+                const product = data.products.find((p) => p.id === item.productId);
+                const promos = activePromosForProduct(
+                  {
+                    id: item.productId,
+                    categorias: product ? productCategories(product) : [],
+                  },
+                  data.promotions
                 );
-                if (!item.esPromoGratis) {
-                  const product = data.products.find((p) => p.id === item.productId);
-                  const promos = activePromosForProduct(
-                    {
-                      id: item.productId,
-                      categorias: product ? productCategories(product) : [],
-                    },
-                    data.promotions
-                  );
-                  const twoXOne = promos.find((x) => x.type === '2x1');
-                  const paidQty = items
-                    .filter((i) => i.productId === item.productId && !i.esPromoGratis)
-                    .reduce((s, i) => s + i.qty, 0);
-                  if (twoXOne && paidQty > 0 && paidQty % twoXOne.value === 0) {
-                    items = [
-                      ...items,
-                      {
-                        id: uid(),
-                        qty: 1,
-                        productId: item.productId,
-                        codigo: item.codigo,
-                        nombre: item.nombre,
-                        precio: 0,
-                        precioOriginal: item.precioOriginal ?? item.precio,
-                        esPromoGratis: true,
-                        nota: twoXOne.nombre,
-                      },
-                    ];
-                  }
+                const qtyPromo = promos.find(isQtyPromo);
+                let items = t.items
+                  .map((it) => (it.id === itemId ? { ...it, qty: it.qty - 1 } : it))
+                  .filter((it) => it.qty > 0);
+                // Recalcular precio efectivo si queda el producto
+                if (qtyPromo && !item.esPromoGratis) {
+                  items = items.map((it) => {
+                    if (it.productId !== item.productId || it.esPromoGratis) return it;
+                    const { cada, paga } = qtyPromoParams(qtyPromo);
+                    const base = it.precioOriginal ?? it.precio;
+                    const eff = effectiveUnitPrice(it.qty, base, cada, paga);
+                    return {
+                      ...it,
+                      precio: eff,
+                      precioOriginal: base !== eff ? base : it.precioOriginal,
+                      nota: eff !== base ? qtyPromo.nombre : it.nota,
+                    };
+                  });
                 }
                 return { ...t, items };
               });
             }}
-            onDec={(itemId) =>
-              updateTable(activeTable.id, (t) => ({
-                ...t,
-                items: t.items
-                  .map((it) => (it.id === itemId ? { ...it, qty: it.qty - 1 } : it))
-                  .filter((it) => it.qty > 0),
-              }))
-            }
             onRemoveItem={(itemId) =>
               updateTable(activeTable.id, (t) => ({
                 ...t,

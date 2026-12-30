@@ -92,15 +92,44 @@ export function activePromosForProduct(
   });
 }
 
-export function shouldAddFreeOn2x1(
-  items: OrderItem[],
-  productId: string,
-  promoValue: number
-): boolean {
-  const paidQty = items
-    .filter((i) => i.productId === productId && !i.esPromoGratis)
-    .reduce((s, i) => s + i.qty, 0);
-  return (paidQty + 1) % promoValue === 0;
+/** ¿Es promo por cantidad (incluye legacy 2x1)? */
+export function isQtyPromo(pr: Promotion): boolean {
+  return pr.type === 'por_cantidad' || pr.type === '2x1';
+}
+
+/** Unidades a pagar por qty con promo "de N pagás M" */
+export function paidUnitsForQty(qty: number, cada: number, paga: number): number {
+  if (qty <= 0) return 0;
+  if (cada <= 1 || paga < 0 || paga >= cada) return qty;
+  const groups = Math.floor(qty / cada);
+  const rem = qty % cada;
+  return groups * paga + rem;
+}
+
+/**
+ * Precio unitario efectivo tras promo por cantidad.
+ * Mantiene el total de línea = paidUnits * catalogPrice (redondeado).
+ */
+export function effectiveUnitPrice(
+  qty: number,
+  catalogPrice: number,
+  cada: number,
+  paga: number
+): number {
+  if (qty <= 0) return catalogPrice;
+  const paid = paidUnitsForQty(qty, cada, paga);
+  if (paid >= qty) return catalogPrice;
+  return Math.round((paid * catalogPrice) / qty);
+}
+
+/** Params de una promo por cantidad (soporta legacy 2x1) */
+export function qtyPromoParams(pr: Promotion): { cada: number; paga: number } {
+  const cada = Math.max(1, Math.round(pr.value) || 2);
+  const paga =
+    pr.type === '2x1'
+      ? 1
+      : Math.max(0, Math.min(cada - 1, Math.round(pr.paga ?? 1)));
+  return { cada, paga };
 }
 
 export function normalizeClientName(name: string) {

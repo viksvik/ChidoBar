@@ -51,9 +51,10 @@ export default function OrderList({ items, onAdd, onSub, onRemove, onEditPrice }
                     <span className="mr-1 text-amber-400">#{it.codigo}</span>
                   )}
                   {it.nombre}
-                  {it.esPromoGratis && (
+                  {(it.esPromoGratis ||
+                    (it.precioOriginal != null && it.precioOriginal !== it.precio && it.nota)) && (
                     <span className="ml-2 rounded bg-emerald-600/30 px-1.5 py-0.5 text-xs font-bold text-emerald-300">
-                      2x1
+                      {it.nota || 'Promo'}
                     </span>
                   )}
                 </p>

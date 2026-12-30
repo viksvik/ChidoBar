@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import type { Product, Promotion, PromoType } from '@/types';
-import { allCategories, uid } from '@/lib/utils';
+import { allCategories, isQtyPromo, qtyPromoParams, uid } from '@/lib/utils';
 import Modal from './Modal';
 
 interface PromosScreenProps {
@@ -21,21 +21,144 @@ const DIAS = [
   { v: 6, l: 'Sáb' },
 ];
 
-const emptyForm = (): Omit<Promotion, 'id'> => ({
+type FormState = Omit<Promotion, 'id'>;
+
+const emptyForm = (): FormState => ({
   nombre: '',
-  type: '2x1',
+  type: 'por_cantidad',
   value: 2,
+  paga: 1,
   activa: true,
   productId: undefined,
   categoria: undefined,
   dias: [],
 });
 
+/** Select con búsqueda por texto */
+function SearchSelect({
+  label,
+  placeholder,
+  value,
+  displayValue,
+  options,
+  onChange,
+  allowEmpty,
+  emptyLabel,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  displayValue: string;
+  options: { id: string; label: string }[];
+  onChange: (id: string) => void;
+  allowEmpty?: boolean;
+  emptyLabel?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+
+  const filtered = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    if (!term) return options;
+    return options.filter((o) => o.label.toLowerCase().includes(term));
+  }, [options, q]);
+
+  const close = () => {
+    setOpen(false);
+    setQ('');
+  };
+
+  return (
+    <div>
+      <label className="mb-1 block text-xs font-semibold uppercase text-zinc-400">{label}</label>
+      {!open ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="flex w-full items-center justify-between rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-left text-white outline-none hover:border-zinc-600"
+        >
+          <span className={value ? 'text-white' : 'text-zinc-500'}>
+            {value ? displayValue : emptyLabel || placeholder}
+          </span>
+          <span className="text-xs text-zinc-500">Buscar…</span>
+        </button>
+      ) : (
+        <div className="rounded-xl border border-amber-500/50 bg-zinc-800 p-2">
+          <input
+            autoFocus
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={placeholder}
+            className="mb-2 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-white outline-none focus:border-amber-500"
+          />
+          <ul className="max-h-48 overflow-y-auto">
+            {allowEmpty && (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChange('');
+                    close();
+                  }}
+                  className="w-full rounded-lg px-3 py-2 text-left text-sm text-zinc-400 hover:bg-zinc-700"
+                >
+                  {emptyLabel || '— Ninguno —'}
+                </button>
+              </li>
+            )}
+            {filtered.length === 0 ? (
+              <li className="px-3 py-2 text-sm text-zinc-500">Sin resultados</li>
+            ) : (
+              filtered.map((o) => (
+                <li key={o.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChange(o.id);
+                      close();
+                    }}
+                    className={`w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-zinc-700 ${
+                      o.id === value ? 'bg-amber-500/20 font-semibold text-amber-300' : 'text-white'
+                    }`}
+                  >
+                    {o.label}
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
+          <button
+            type="button"
+            onClick={close}
+            className="mt-1 w-full rounded-lg py-1.5 text-xs text-zinc-400 hover:text-white"
+          >
+            Cerrar
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function PromosScreen({ promotions, products, onBack, onSave }: PromosScreenProps) {
   const [formOpen, setFormOpen] = useState(false);
-  const [form, setForm] = useState(emptyForm());
+  const [form, setForm] = useState<FormState>(emptyForm());
   const [editId, setEditId] = useState<string | null>(null);
   const categorias = allCategories(products);
+
+  const productOptions = useMemo(
+    () =>
+      products.map((p) => ({
+        id: p.id,
+        label: `#${p.codigo} ${p.nombre}`,
+      })),
+    [products]
+  );
+
+  const categoryOptions = useMemo(
+    () => categorias.map((c) => ({ id: c, label: c })),
+    [categorias]
+  );
 
   const openNew = () => {
     setEditId(null);
@@ -45,10 +168,14 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
 
   const openEdit = (p: Promotion) => {
     setEditId(p.id);
+    const type: PromoType =
+      p.type === '2x1' ? 'por_cantidad' : p.type === 'por_cantidad' ? 'por_cantidad' : 'precio_fijo';
+    const { cada, paga } = isQtyPromo(p) ? qtyPromoParams(p) : { cada: p.value, paga: p.paga ?? 1 };
     setForm({
       nombre: p.nombre,
-      type: p.type,
-      value: p.value,
+      type,
+      value: type === 'por_cantidad' ? cada : p.value,
+      paga: type === 'por_cantidad' ? paga : undefined,
       activa: p.activa,
       productId: p.productId,
       categoria: p.categoria,
@@ -59,10 +186,18 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
 
   const save = () => {
     if (!form.nombre.trim()) return;
+    if (form.type === 'por_cantidad') {
+      const cada = Math.round(form.value) || 0;
+      const paga = Math.round(form.paga ?? 1);
+      if (cada < 2 || paga < 0 || paga >= cada) return;
+    }
     const item: Promotion = {
       id: editId ?? uid(),
-      ...form,
       nombre: form.nombre.trim(),
+      type: form.type,
+      value: form.value,
+      paga: form.type === 'por_cantidad' ? Math.round(form.paga ?? 1) : undefined,
+      activa: form.activa,
       productId: form.productId || undefined,
       categoria: form.productId ? undefined : form.categoria || undefined,
       dias: form.dias && form.dias.length > 0 ? form.dias : undefined,
@@ -88,10 +223,24 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
   };
 
   const descTipo = (p: Promotion) => {
-    if (p.type === '2x1') return `2x1 cada ${p.value} unidades`;
+    if (isQtyPromo(p)) {
+      const { cada, paga } = qtyPromoParams(p);
+      return `Por cantidad: de ${cada} pagás ${paga}`;
+    }
     if (p.type === 'precio_fijo') return `Precio fijo $${p.value}`;
     return `Precio fijo $${p.value}`;
   };
+
+  const selectedProductLabel = form.productId
+    ? productOptions.find((o) => o.id === form.productId)?.label ?? 'Producto'
+    : '';
+
+  const formValid =
+    form.nombre.trim().length > 0 &&
+    (form.type !== 'por_cantidad' ||
+      (Math.round(form.value) >= 2 &&
+        Math.round(form.paga ?? 1) >= 0 &&
+        Math.round(form.paga ?? 1) < Math.round(form.value)));
 
   return (
     <div className="mx-auto max-w-3xl p-4 pb-24">
@@ -101,7 +250,7 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-3xl font-extrabold text-white">Promociones</h1>
-          <p className="text-zinc-400">2x1, descuentos por producto o categoría</p>
+          <p className="text-zinc-400">Por cantidad o precio fijo, por producto o categoría</p>
         </div>
         <button
           onClick={openNew}
@@ -113,7 +262,7 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
 
       {promotions.length === 0 ? (
         <p className="rounded-xl border border-dashed border-zinc-800 p-10 text-center text-zinc-500">
-          No hay promociones cargadas. Creá una 2x1 en pintas, por ejemplo.
+          No hay promociones cargadas. Creá una por cantidad (ej. de 2 pagás 1 en pintas).
         </p>
       ) : (
         <ul className="space-y-2">
@@ -183,78 +332,104 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
             <div>
               <label className="mb-1 block text-xs font-semibold uppercase text-zinc-400">Tipo</label>
               <select
-                value={form.type}
+                value={form.type === '2x1' ? 'por_cantidad' : form.type}
                 onChange={(e) => {
                   const type = e.target.value as PromoType;
                   setForm({
                     ...form,
                     type,
-                    value: type === '2x1' ? 2 : 0,
+                    value: type === 'por_cantidad' ? 2 : 0,
+                    paga: type === 'por_cantidad' ? 1 : undefined,
                   });
                 }}
                 className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white outline-none focus:border-amber-500"
               >
-                <option value="2x1">2x1 (cada N unidades, 1 gratis)</option>
+                <option value="por_cantidad">Por cantidad (de N pagás M)</option>
                 <option value="precio_fijo">Precio fijo</option>
               </select>
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold uppercase text-zinc-400">
-                {form.type === '2x1'
-                  ? 'Cada cuántas unidades (2 = 2x1)'
-                  : 'Precio fijo ($)'}
-              </label>
-              <input
-                inputMode="decimal"
-                value={form.value}
-                onChange={(e) =>
-                  setForm({ ...form, value: parseFloat(e.target.value.replace(',', '.')) || 0 })
-                }
-                className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white outline-none focus:border-amber-500"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold uppercase text-zinc-400">
-                Producto concreto (opcional)
-              </label>
-              <select
-                value={form.productId ?? ''}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    productId: e.target.value || undefined,
-                    categoria: e.target.value ? undefined : form.categoria,
-                  })
-                }
-                className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white outline-none focus:border-amber-500"
-              >
-                <option value="">— Ninguno (usar categoría) —</option>
-                {products.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    #{p.codigo} {p.nombre}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {!form.productId && (
+
+            {form.type === 'por_cantidad' || form.type === '2x1' ? (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold uppercase text-zinc-400">
+                    A partir de N unidades
+                  </label>
+                  <input
+                    inputMode="numeric"
+                    value={form.value}
+                    onChange={(e) =>
+                      setForm({ ...form, value: parseInt(e.target.value.replace(/\D/g, ''), 10) || 0 })
+                    }
+                    className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white outline-none focus:border-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold uppercase text-zinc-400">
+                    Se pagan M unidades
+                  </label>
+                  <input
+                    inputMode="numeric"
+                    value={form.paga ?? 1}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        paga: parseInt(e.target.value.replace(/\D/g, ''), 10) || 0,
+                      })
+                    }
+                    className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white outline-none focus:border-amber-500"
+                  />
+                </div>
+                <p className="col-span-2 text-xs text-zinc-500">
+                  Ej: N=2 y M=1 → 2x1 · N=3 y M=2 → 3x2. El descuento se aplica al monto del producto.
+                </p>
+              </div>
+            ) : (
               <div>
                 <label className="mb-1 block text-xs font-semibold uppercase text-zinc-400">
-                  Categoría
+                  Precio fijo ($)
                 </label>
-                <select
-                  value={form.categoria ?? ''}
-                  onChange={(e) => setForm({ ...form, categoria: e.target.value || undefined })}
+                <input
+                  inputMode="decimal"
+                  value={form.value}
+                  onChange={(e) =>
+                    setForm({ ...form, value: parseFloat(e.target.value.replace(',', '.')) || 0 })
+                  }
                   className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white outline-none focus:border-amber-500"
-                >
-                  <option value="">— Elegí categoría —</option>
-                  {categorias.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
             )}
+
+            <SearchSelect
+              label="Producto"
+              placeholder="Buscar producto…"
+              value={form.productId ?? ''}
+              displayValue={selectedProductLabel}
+              options={productOptions}
+              allowEmpty
+              emptyLabel="— Ninguno (usar categoría) —"
+              onChange={(id) =>
+                setForm({
+                  ...form,
+                  productId: id || undefined,
+                  categoria: id ? undefined : form.categoria,
+                })
+              }
+            />
+
+            {!form.productId && (
+              <SearchSelect
+                label="Categoría"
+                placeholder="Buscar categoría…"
+                value={form.categoria ?? ''}
+                displayValue={form.categoria ?? ''}
+                options={categoryOptions}
+                allowEmpty
+                emptyLabel="— Elegí categoría —"
+                onChange={(id) => setForm({ ...form, categoria: id || undefined })}
+              />
+            )}
+
             <div>
               <label className="mb-2 block text-xs font-semibold uppercase text-zinc-400">
                 Días (vacío = todos)
@@ -287,7 +462,7 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
             </label>
             <button
               onClick={save}
-              disabled={!form.nombre.trim()}
+              disabled={!formValid}
               className="w-full rounded-xl bg-amber-500 py-3 font-bold text-zinc-950 disabled:bg-zinc-800 disabled:text-zinc-500"
             >
               Guardar

@@ -42,8 +42,9 @@ export interface OrderItem {
   precioOriginal?: number;
   /** Monto ya abonado de esta línea (pagos parciales por producto) */
   paidAmount?: number;
-  /** Marca si este ítem entró por promo 2x1 (la unidad gratis) */
+  /** Legacy: unidad gratis del viejo 2x1 (ya no se generan) */
   esPromoGratis?: boolean;
+  /** Nombre de la promo aplicada al ítem */
   nota?: string;
 }
 
@@ -126,7 +127,10 @@ export interface AccountEntry {
   note?: string;
 }
 
-export type PromoType = '2x1' | 'precio_fijo';
+/** por_cantidad: a partir de `value` unidades se pagan `paga` (ej. 2→1 = 2x1, 3→2 = 3x2).
+ *  Legacy '2x1' se trata igual que por_cantidad con paga=1.
+ */
+export type PromoType = 'por_cantidad' | 'precio_fijo' | '2x1';
 
 export interface Promotion {
   id: string;
@@ -134,7 +138,10 @@ export interface Promotion {
   productId?: string;
   categoria?: string;
   type: PromoType;
+  /** En por_cantidad / 2x1: unidades del grupo (N). En precio_fijo: precio. */
   value: number;
+  /** En por_cantidad: unidades que se pagan por cada grupo (M). Default 1. */
+  paga?: number;
   dias?: number[];
   activa: boolean;
 }
