@@ -47,7 +47,7 @@ export default function TablesScreen({
             onClick={onAdd}
             className="flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-3 font-bold text-zinc-950 transition hover:bg-amber-400 active:scale-95"
           >
-            <Plus className="h-5 w-5" /> Agregar Mesa
+            <Plus className="h-5 w-5" /> Agregar mesa
           </button>
           <button
             onClick={onGoCuentas}
@@ -64,13 +64,13 @@ export default function TablesScreen({
             onClick={onGoCaja}
             className="rounded-xl bg-zinc-800 px-5 py-3 font-bold text-zinc-100 transition hover:bg-zinc-700 active:scale-95"
           >
-            Cierre de Noche
+            Cierre de noche
           </button>
           <button
             onClick={onGoCarta}
             className="rounded-xl bg-zinc-800 px-5 py-3 font-bold text-zinc-100 transition hover:bg-zinc-700 active:scale-95"
           >
-            Productos / Carta
+            Productos
           </button>
           <button
             onClick={onGoPromos}
