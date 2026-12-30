@@ -44,14 +44,14 @@ export default function CajaScreen({ data, onBack, onReset }: CajaScreenProps) {
           <button onClick={onBack} className="mb-1 font-semibold text-amber-400 hover:underline">
             ← Volver a las mesas
           </button>
-          <h1 className="text-3xl font-extrabold text-white">Cierre de Noche / Caja</h1>
+          <h1 className="text-3xl font-extrabold text-white">Cierre de caja</h1>
           <p className="text-zinc-400">Recaudación de la jornada actual</p>
         </div>
         <button
           onClick={() => setConfirming(true)}
           className="flex items-center gap-2 rounded-xl bg-red-600 px-5 py-3 font-bold text-white transition hover:bg-red-500 active:scale-95"
         >
-          <RotateCcw className="h-5 w-5" /> Reiniciar Turno / Nueva Noche
+          <RotateCcw className="h-5 w-5" /> Reiniciar Turno
         </button>
       </div>
 
@@ -174,7 +174,7 @@ export default function CajaScreen({ data, onBack, onReset }: CajaScreenProps) {
           <div className="modal-pop w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-6 text-center">
             <h3 className="mb-2 text-xl font-bold text-white">¿Reiniciar turno?</h3>
             <p className="mb-6 text-zinc-400">
-              Se guarda el resumen de esta noche en el archivo (se conserva ~2 semanas), se
+              Se guarda el resumen de esta noche en el archivo (se conserva 2 semanas), se
               reinician las mesas y el historial de la jornada. La carta, promos y cuentas
               corrientes se conservan. Esta acción no se puede deshacer.
             </p>
