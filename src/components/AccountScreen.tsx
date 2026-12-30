@@ -60,7 +60,6 @@ export default function AccountScreen({ clients, entries, onBack, onPayDebt }: A
         <ArrowLeft className="h-4 w-4" /> Volver a las mesas
       </button>
       <h1 className="mb-1 text-3xl font-extrabold text-white">Cuenta corriente</h1>
-      <p className="mb-5 text-zinc-400">Clientes con deuda pendiente</p>
 
       <div className="relative mb-4">
         <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-zinc-500" />
