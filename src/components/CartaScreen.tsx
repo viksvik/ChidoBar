@@ -58,7 +58,7 @@ export default function CartaScreen({
           <button onClick={onBack} className="mb-1 font-semibold text-amber-400 hover:underline">
             ← Volver a las mesas
           </button>
-          <h1 className="text-3xl font-extrabold text-white">Productos / Carta</h1>
+          <h1 className="text-3xl font-extrabold text-white">Productos</h1>
           <p className="text-zinc-400">
             {products.length} productos · {categorias.length} categorías
           </p>
