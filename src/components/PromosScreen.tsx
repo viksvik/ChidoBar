@@ -245,7 +245,7 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
   return (
     <div className="mx-auto max-w-3xl p-4 pb-24">
       <button onClick={onBack} className="mb-2 flex items-center gap-2 font-semibold text-amber-400 hover:underline">
-        <ArrowLeft className="h-4 w-4" /> Volver
+        <ArrowLeft className="h-4 w-4" /> Volver a las mesas
       </button>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
