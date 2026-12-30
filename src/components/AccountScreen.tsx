@@ -57,7 +57,7 @@ export default function AccountScreen({ clients, entries, onBack, onPayDebt }: A
   return (
     <div className="mx-auto max-w-3xl p-4 pb-24">
       <button onClick={onBack} className="mb-2 flex items-center gap-2 font-semibold text-amber-400 hover:underline">
-        <ArrowLeft className="h-4 w-4" /> Volver a las mesas
+        <ArrowLeft className="h-4 w-4" /> Volver
       </button>
       <h1 className="mb-1 text-3xl font-extrabold text-white">Cuenta corriente</h1>
 
