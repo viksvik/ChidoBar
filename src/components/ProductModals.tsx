@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Modal from './Modal';
 import type { Product } from '@/types';
-import { nextCodigo } from '@/lib/utils';
+import { productCategories } from '@/lib/utils';
 
 const inputCls =
   'w-full rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white outline-none focus:border-amber-500';
@@ -70,13 +70,28 @@ export function NewProductModal({
   onSave,
   onClose,
 }: NewProductModalProps) {
+  const initialCats = product ? productCategories(product) : [];
   const [codigo, setCodigo] = useState(String(product?.codigo ?? nextCode));
   const [nombre, setNombre] = useState(product?.nombre ?? '');
-  const [categoria, setCategoria] = useState(product?.categoria ?? categorias[0] ?? '');
-  const [nuevaCat, setNuevaCat] = useState(false);
-  const [catTexto, setCatTexto] = useState('');
+  const [selectedCats, setSelectedCats] = useState<string[]>(
+    initialCats.length ? initialCats : categorias[0] ? [categorias[0]] : []
+  );
+  const [nuevaCat, setNuevaCat] = useState('');
   const [precio, setPrecio] = useState(product ? String(product.precio) : '');
   const [error, setError] = useState('');
+
+  const toggleCat = (c: string) => {
+    setSelectedCats((prev) =>
+      prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]
+    );
+  };
+
+  const addNueva = () => {
+    const t = nuevaCat.trim();
+    if (!t) return;
+    if (!selectedCats.includes(t)) setSelectedCats((p) => [...p, t]);
+    setNuevaCat('');
+  };
 
   const save = () => {
     const code = parseInt(codigo, 10);
@@ -92,13 +107,17 @@ export function NewProductModal({
       setError('Ingresá un precio válido.');
       return;
     }
-    const finalCat = (nuevaCat ? catTexto : categoria).trim();
-    if (!finalCat) {
-      setError('Ingresá una categoría.');
+    if (selectedCats.length === 0) {
+      setError('Elegí al menos una categoría.');
       return;
     }
     const ok = onSave(
-      { codigo: code, nombre: nombre.trim(), categoria: finalCat, precio: Math.round(parseFloat(precio)) },
+      {
+        codigo: code,
+        nombre: nombre.trim(),
+        categorias: selectedCats,
+        precio: Math.round(parseFloat(precio)),
+      },
       product?.id
     );
     if (!ok) {
@@ -107,6 +126,10 @@ export function NewProductModal({
     }
     onClose();
   };
+
+  const allCats = [...new Set([...categorias, ...selectedCats])].sort((a, b) =>
+    a.localeCompare(b, 'es')
+  );
 
   return (
     <Modal title={product ? 'Editar producto' : 'Nuevo producto'} onClose={onClose}>
@@ -141,39 +164,46 @@ export function NewProductModal({
           />
         </div>
         <div>
-          <div className="flex items-center justify-between">
-            <label className={labelCls}>Categoría</label>
-            {product ? null : (
+          <label className={labelCls}>Categorías (podés marcar varias)</label>
+          <div className="mb-2 flex flex-wrap gap-2">
+            {allCats.map((c) => (
               <button
-                onClick={() => setNuevaCat(!nuevaCat)}
-                className="mb-1 text-sm font-semibold text-amber-400"
+                key={c}
+                type="button"
+                onClick={() => toggleCat(c)}
+                className={`rounded-full px-3 py-1.5 text-sm font-bold ${
+                  selectedCats.includes(c)
+                    ? 'bg-amber-500 text-zinc-950'
+                    : 'bg-zinc-800 text-zinc-300'
+                }`}
               >
-                {nuevaCat ? 'Elegir existente' : '+ Nueva categoría'}
+                {c}
               </button>
-            )}
+            ))}
           </div>
-          {nuevaCat && !product ? (
+          <div className="flex gap-2">
             <input
-              value={catTexto}
-              onChange={(e) => setCatTexto(e.target.value)}
-              placeholder="Nombre de la nueva categoría"
+              value={nuevaCat}
+              onChange={(e) => setNuevaCat(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  addNueva();
+                }
+              }}
+              placeholder="Nueva categoría"
               className={inputCls}
             />
-          ) : (
-            <select
-              value={categoria}
-              onChange={(e) => setCategoria(e.target.value)}
-              className={inputCls}
+            <button
+              type="button"
+              onClick={addNueva}
+              className="shrink-0 rounded-xl bg-zinc-700 px-4 font-bold text-white"
             >
-              {[...new Set([...categorias, categoria])].filter(Boolean).map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          )}
+              +
+            </button>
+          </div>
         </div>
-        {error && <p className="text-sm font-semibold text-red-400">{error}</p>}
+        {error && <p className="text-sm text-red-400">{error}</p>}
         <button
           onClick={save}
           className="w-full rounded-xl bg-amber-500 py-4 text-lg font-bold text-zinc-950 hover:bg-amber-400"

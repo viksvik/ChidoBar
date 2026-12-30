@@ -24,7 +24,7 @@ export default function Ticket({ data }: { data: PrintData }) {
           <tr>
             <td className="meta">Mesa:</td>
             <td className="meta" colSpan={2}>
-              {data.tableName}
+              {data.tableNumber}
             </td>
           </tr>
         </tbody>
@@ -47,12 +47,6 @@ export default function Ticket({ data }: { data: PrintData }) {
                 {it.esPromoGratis && (
                   <div style={{ fontSize: 10, fontWeight: 700 }}>PROMO 2x1</div>
                 )}
-                {it.descuentoPct != null && it.descuentoPct > 0 && (
-                  <div style={{ fontSize: 10 }}>Desc. {it.descuentoPct}%</div>
-                )}
-                {it.nota && (
-                  <div style={{ fontSize: 10 }}>{it.nota}</div>
-                )}
               </td>
               <td className="r">{fmt(it.precio * it.qty)}</td>
             </tr>
@@ -62,15 +56,18 @@ export default function Ticket({ data }: { data: PrintData }) {
       <div className="sep" />
       <table>
         <tbody>
-          {data.subtotal != null && data.descuentoMesaPct != null && data.descuentoMesaPct > 0 && (
+          {data.subtotal != null && data.ajusteMonto != null && data.ajusteMonto !== 0 && (
             <>
               <tr>
                 <td className="meta">Subtotal</td>
                 <td className="meta r">{fmt(data.subtotal)}</td>
               </tr>
               <tr>
-                <td className="meta">Desc. mesa {data.descuentoMesaPct}%</td>
-                <td className="meta r">-{fmt(data.subtotal - data.total)}</td>
+                <td className="meta">Ajuste</td>
+                <td className="meta r">
+                  {data.ajusteMonto > 0 ? '+' : ''}
+                  {fmt(data.ajusteMonto)}
+                </td>
               </tr>
             </>
           )}

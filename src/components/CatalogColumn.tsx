@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import type { Product } from '@/types';
-import { fmt } from '@/lib/utils';
+import { allCategories, fmt, productCategories } from '@/lib/utils';
 
 interface CatalogColumnProps {
   products: Product[];
@@ -19,18 +19,19 @@ export default function CatalogColumn({
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('Todas');
 
-  const categorias = useMemo(
-    () => ['Todas', ...new Set(products.map((p) => p.categoria))],
-    [products]
-  );
+  const categorias = useMemo(() => ['Todas', ...allCategories(products)], [products]);
 
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase();
-    return products.filter(
-      (p) =>
-        (cat === 'Todas' || p.categoria === cat) &&
-        (!term || p.nombre.toLowerCase().includes(term) || String(p.codigo).includes(term))
-    );
+    return products.filter((p) => {
+      const cats = productCategories(p);
+      const catOk = cat === 'Todas' || cats.includes(cat);
+      const termOk =
+        !term ||
+        p.nombre.toLowerCase().includes(term) ||
+        String(p.codigo).includes(term);
+      return catOk && termOk;
+    });
   }, [products, q, cat]);
 
   const submit = () => {
@@ -98,7 +99,12 @@ export default function CatalogColumn({
               className="flex w-full items-center gap-3 rounded-xl bg-zinc-900 px-4 py-3 text-left ring-1 ring-zinc-800 transition hover:ring-amber-500 active:scale-[0.99]"
             >
               <span className="w-12 shrink-0 text-sm font-extrabold text-amber-400">#{p.codigo}</span>
-              <span className="min-w-0 flex-1 truncate text-sm font-bold text-white">{p.nombre}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-bold text-white">{p.nombre}</span>
+                <span className="block truncate text-xs text-zinc-500">
+                  {productCategories(p).join(' · ')}
+                </span>
+              </span>
               <span className="shrink-0 text-sm font-extrabold text-amber-400">{fmt(p.precio)}</span>
             </button>
           ))}

@@ -25,7 +25,8 @@ export interface Product {
   id: string;
   codigo: number;
   nombre: string;
-  categoria: string;
+  /** Una o más categorías */
+  categorias: string[];
   precio: number;
 }
 
@@ -34,17 +35,21 @@ export interface OrderItem {
   productId: string;
   codigo: number | null;
   nombre: string;
-  /** Precio unitario efectivo (ya con descuento de ítem si aplica) */
+  /** Precio unitario efectivo */
   precio: number;
   qty: number;
   /** Precio original del catálogo (si se modificó) */
   precioOriginal?: number;
-  /** % de descuento aplicado al ítem (0–100) */
-  descuentoPct?: number;
-  /** Nota libre (ej. "promo dueño") */
-  nota?: string;
+  /** Monto ya abonado de esta línea (pagos parciales por producto) */
+  paidAmount?: number;
   /** Marca si este ítem entró por promo 2x1 (la unidad gratis) */
   esPromoGratis?: boolean;
+  nota?: string;
+}
+
+export interface PaymentLine {
+  itemId: string;
+  amount: number;
 }
 
 export interface Payment {
@@ -52,20 +57,25 @@ export interface Payment {
   method: PaymentMethod;
   amount: number;
   time: string;
-  /** Solo para cuenta corriente: nombre del cliente */
   clientName?: string;
   clientId?: string;
+  /** A qué productos se aplicó este pago */
+  lines?: PaymentLine[];
 }
 
 export interface TableData {
   id: string;
+  /** Número fijo de mesa (aparece en el ticket) */
+  number: number;
+  /** Etiqueta visible en pantalla (se puede renombrar; al cerrar vuelve a Mesa N) */
   name: string;
   items: OrderItem[];
   payments: Payment[];
-  /** Descuento % sobre el subtotal de la mesa (después de ítems) */
-  descuentoMesaPct?: number;
-  /** Motivo del descuento de mesa */
-  descuentoMesaNota?: string;
+  /**
+   * Ajuste absoluto sobre el subtotal (negativo = descuento del jefe).
+   * Ej: subtotal 10000, ajuste -2000 → total 8000.
+   */
+  ajusteMonto?: number;
 }
 
 export interface Movement {
@@ -82,10 +92,10 @@ export interface CloseRecord {
   id: string;
   time: string;
   tableName: string;
+  tableNumber: number;
   items: OrderItem[];
   payments: Payment[];
   total: number;
-  descuentoMesaPct?: number;
 }
 
 /** Resumen de una noche cerrada (se guarda al reiniciar turno) */
@@ -99,19 +109,16 @@ export interface NightArchive {
   closeRecords: CloseRecord[];
 }
 
-/** Cliente de cuenta corriente */
 export interface AccountClient {
   id: string;
   name: string;
   createdAt: string;
 }
 
-/** Movimiento de deuda / pago de un cliente CC */
 export interface AccountEntry {
   id: string;
   clientId: string;
   clientName: string;
-  /** 'cargo' = anotó consumo | 'pago' = saldó parcialmente o total */
   type: 'cargo' | 'pago';
   amount: number;
   date: string;
@@ -119,19 +126,15 @@ export interface AccountEntry {
   note?: string;
 }
 
-/** Promoción activa */
-export type PromoType = '2x1' | 'porcentaje' | 'precio_fijo';
+export type PromoType = '2x1' | 'precio_fijo';
 
 export interface Promotion {
   id: string;
   nombre: string;
-  /** productId concreto, o vacío = por categoría */
   productId?: string;
   categoria?: string;
   type: PromoType;
-  /** Para 2x1: cada N pagás 1 gratis (N=2 → 2x1). Para %: el descuento. Para precio_fijo: el nuevo precio */
   value: number;
-  /** Días de la semana 0=dom … 6=sáb. Vacío = todos los días */
   dias?: number[];
   activa: boolean;
 }
@@ -148,6 +151,8 @@ export interface AppData {
 }
 
 export interface PrintData {
+  /** Siempre el número formal de mesa */
+  tableNumber: number;
   tableName: string;
   items: OrderItem[];
   payments: { method: PaymentMethod; amount: number; clientName?: string }[];
@@ -155,6 +160,6 @@ export interface PrintData {
   paid: number;
   saldo: number;
   time: string;
-  descuentoMesaPct?: number;
   subtotal?: number;
+  ajusteMonto?: number;
 }

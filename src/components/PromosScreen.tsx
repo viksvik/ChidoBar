@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import type { Product, Promotion, PromoType } from '@/types';
-import { uid } from '@/lib/utils';
+import { allCategories, uid } from '@/lib/utils';
 import Modal from './Modal';
 
 interface PromosScreenProps {
@@ -35,7 +35,7 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(emptyForm());
   const [editId, setEditId] = useState<string | null>(null);
-  const categorias = [...new Set(products.map((p) => p.categoria))];
+  const categorias = allCategories(products);
 
   const openNew = () => {
     setEditId(null);
@@ -89,7 +89,7 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
 
   const descTipo = (p: Promotion) => {
     if (p.type === '2x1') return `2x1 cada ${p.value} unidades`;
-    if (p.type === 'porcentaje') return `${p.value}% off`;
+    if (p.type === 'precio_fijo') return `Precio fijo $${p.value}`;
     return `Precio fijo $${p.value}`;
   };
 
@@ -189,13 +189,12 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
                   setForm({
                     ...form,
                     type,
-                    value: type === '2x1' ? 2 : type === 'porcentaje' ? 10 : 0,
+                    value: type === '2x1' ? 2 : 0,
                   });
                 }}
                 className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white outline-none focus:border-amber-500"
               >
                 <option value="2x1">2x1 (cada N unidades, 1 gratis)</option>
-                <option value="porcentaje">% de descuento al agregar</option>
                 <option value="precio_fijo">Precio fijo</option>
               </select>
             </div>
@@ -203,9 +202,7 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
               <label className="mb-1 block text-xs font-semibold uppercase text-zinc-400">
                 {form.type === '2x1'
                   ? 'Cada cuántas unidades (2 = 2x1)'
-                  : form.type === 'porcentaje'
-                    ? 'Porcentaje de descuento'
-                    : 'Precio fijo ($)'}
+                  : 'Precio fijo ($)'}
               </label>
               <input
                 inputMode="decimal"

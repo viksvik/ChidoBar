@@ -1,6 +1,7 @@
-import type { AppData, Product } from '@/types';
+import type { AppData, Product, TableData } from '@/types';
 import { buildInitialData } from '@/data/menu';
 import { isRemoteEnabled, POS_ROW_ID, supabase } from '@/lib/supabase';
+import { defaultTableName, productCategories } from '@/lib/utils';
 
 const KEY = 'chido-pos-v2';
 const KEY_LEGACY = 'chido-pos-v1';
@@ -30,10 +31,47 @@ function assignCodes(products: Product[]): Product[] {
   });
 }
 
-export function normalize(parsed: Partial<AppData>): AppData {
+function normalizeProduct(p: Partial<Product> & { categoria?: string }): Product {
+  const cats = productCategories(p as Product);
   return {
-    tables: Array.isArray(parsed.tables) ? parsed.tables : [],
-    products: assignCodes(Array.isArray(parsed.products) ? parsed.products : []),
+    id: p.id || '',
+    codigo: typeof p.codigo === 'number' ? p.codigo : 0,
+    nombre: p.nombre || '',
+    categorias: cats,
+    precio: typeof p.precio === 'number' ? p.precio : 0,
+  };
+}
+
+function normalizeTable(t: Partial<TableData>, index: number): TableData {
+  const number =
+    typeof t.number === 'number' && t.number > 0
+      ? t.number
+      : (() => {
+          const m = String(t.name ?? '').match(/(\d+)/);
+          return m ? parseInt(m[1], 10) : index + 1;
+        })();
+  return {
+    id: t.id || `mesa-${number}`,
+    number,
+    name: t.name?.trim() || defaultTableName(number),
+    items: Array.isArray(t.items) ? t.items : [],
+    payments: Array.isArray(t.payments) ? t.payments : [],
+    ajusteMonto: typeof t.ajusteMonto === 'number' ? t.ajusteMonto : undefined,
+  };
+}
+
+export function normalize(parsed: Partial<AppData>): AppData {
+  const products = assignCodes(
+    (Array.isArray(parsed.products) ? parsed.products : []).map((p) =>
+      normalizeProduct(p as Partial<Product> & { categoria?: string })
+    )
+  );
+  const tables = (Array.isArray(parsed.tables) ? parsed.tables : []).map((t, i) =>
+    normalizeTable(t as Partial<TableData>, i)
+  );
+  return {
+    tables,
+    products,
     movements: Array.isArray(parsed.movements) ? parsed.movements : [],
     closeRecords: Array.isArray(parsed.closeRecords) ? parsed.closeRecords : [],
     nightArchives: Array.isArray(parsed.nightArchives) ? parsed.nightArchives : [],
@@ -43,7 +81,6 @@ export function normalize(parsed: Partial<AppData>): AppData {
   };
 }
 
-/** Conserva solo archivos de noche de los últimos `days` días */
 export function pruneNightArchives(
   archives: AppData['nightArchives'],
   days = 14
@@ -63,7 +100,6 @@ function withPrune(data: AppData): AppData {
   };
 }
 
-/** Carga inmediata desde el navegador (offline / primer paint) */
 export function loadDataLocal(): AppData {
   try {
     const raw = localStorage.getItem(KEY) ?? localStorage.getItem(KEY_LEGACY);
@@ -77,7 +113,6 @@ export function loadDataLocal(): AppData {
   return buildInitialData();
 }
 
-/** @deprecated usar loadDataLocal + loadDataRemote */
 export function loadData(): AppData {
   return loadDataLocal();
 }
@@ -90,7 +125,6 @@ export function saveDataLocal(data: AppData) {
   }
 }
 
-/** Guarda en localStorage y, si hay Supabase, también en la nube */
 export function saveData(data: AppData) {
   const pruned = withPrune(data);
   saveDataLocal(pruned);
@@ -120,7 +154,6 @@ export async function loadDataRemote(): Promise<AppData | null> {
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingRemote: AppData | null = null;
 
-/** Debounce 600ms para no saturar Supabase en cada toque */
 export function saveDataRemote(data: AppData) {
   if (!supabase) return;
   pendingRemote = withPrune(data);
@@ -144,7 +177,6 @@ export function saveDataRemote(data: AppData) {
 
 export type RemoteChangeCallback = (data: AppData) => void;
 
-/** Suscripción realtime: cuando otra empleada guarda, actualiza esta pantalla */
 export function subscribeRemote(onChange: RemoteChangeCallback): () => void {
   if (!supabase) return () => {};
   const channel = supabase

@@ -1,4 +1,5 @@
 import type { AppData, Product, TableData } from '@/types';
+import { defaultTableName } from '@/lib/utils';
 
 const MENU: [string, [string, number][]][] = [
   ['Morfi', [
@@ -133,7 +134,13 @@ export function buildInitialProducts(): Product[] {
   let codigo = 1;
   for (const [categoria, items] of MENU) {
     for (const [nombre, precio] of items) {
-      products.push({ id: `seed-${codigo}`, codigo, nombre, categoria, precio });
+      products.push({
+        id: `seed-${codigo}`,
+        codigo,
+        nombre,
+        categorias: [categoria],
+        precio,
+      });
       codigo++;
     }
   }
@@ -143,7 +150,8 @@ export function buildInitialProducts(): Product[] {
 export function buildInitialTables(): TableData[] {
   return Array.from({ length: 20 }, (_, i) => ({
     id: `seed-mesa-${i + 1}`,
-    name: `Mesa ${i + 1}`,
+    number: i + 1,
+    name: defaultTableName(i + 1),
     items: [],
     payments: [],
   }));

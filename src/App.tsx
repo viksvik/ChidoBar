@@ -24,10 +24,13 @@ import {
 } from '@/lib/storage';
 import {
   activePromosForProduct,
+  allCategories,
+  defaultTableName,
   nextCodigo,
   normalizeClientName,
   nowDateTime,
   nowTime,
+  productCategories,
   shouldAddFreeOn2x1,
   tableTotals,
   todayISO,
@@ -51,6 +54,14 @@ type ModalState =
   | { kind: 'newProduct'; product: Product | null }
   | null;
 
+const PAYMENT_METHODS_LIST: PaymentMethod[] = [
+  'Efectivo',
+  'Mercado Pago',
+  'Transferencia',
+  'Tarjeta',
+  'Cuenta corriente',
+];
+
 export default function App() {
   const [data, setData] = useState<AppData>(loadDataLocal);
   const [screen, setScreen] = useState<Screen>('tables');
@@ -61,7 +72,6 @@ export default function App() {
   const printTimer = useRef<number | null>(null);
   const skipNextSave = useRef(false);
 
-  // Cargar desde Supabase (si está configurado) y sincronizar entre celulares
   useEffect(() => {
     let cancelled = false;
     if (!isRemoteEnabled) {
@@ -71,11 +81,15 @@ export default function App() {
     void (async () => {
       const remote = await loadDataRemote();
       if (cancelled) return;
-      if (remote && (remote.products.length > 0 || remote.tables.length > 0 || remote.accountClients.length > 0)) {
+      if (
+        remote &&
+        (remote.products.length > 0 ||
+          remote.tables.length > 0 ||
+          remote.accountClients.length > 0)
+      ) {
         skipNextSave.current = true;
         setData(remote);
       } else {
-        // Primera vez: subir el estado local a la nube
         saveData(loadDataLocal());
       }
       setRemoteReady(true);
@@ -100,10 +114,7 @@ export default function App() {
   }, [data, remoteReady]);
 
   const activeTable = data.tables.find((t) => t.id === activeTableId) ?? null;
-  const categorias = useMemo(
-    () => [...new Set(data.products.map((p) => p.categoria))],
-    [data.products]
-  );
+  const categorias = useMemo(() => allCategories(data.products), [data.products]);
   const nextCode = useMemo(() => nextCodigo(data.products), [data.products]);
 
   const debtorsCount = useMemo(() => {
@@ -122,33 +133,30 @@ export default function App() {
   const updateTable = (id: string, fn: (t: TableData) => TableData) =>
     setData((d) => ({ ...d, tables: d.tables.map((t) => (t.id === id ? fn(t) : t)) }));
 
-  /** Agrega producto aplicando promos activas (2x1 / % / precio fijo) */
   const addProductToItems = (
     items: OrderItem[],
-    p: { productId: string; codigo: number | null; nombre: string; precio: number; categoria?: string },
+    p: {
+      productId: string;
+      codigo: number | null;
+      nombre: string;
+      precio: number;
+      categorias?: string[];
+    },
     promotions: Promotion[]
   ): OrderItem[] => {
-    const productRef = { id: p.productId, categoria: p.categoria ?? '' };
+    const productRef = { id: p.productId, categorias: p.categorias ?? [] };
     const promos = activePromosForProduct(productRef, promotions);
     let unitPrice = p.precio;
-    let descuentoPct: number | undefined;
     let precioOriginal: number | undefined;
     let nota: string | undefined;
 
-    const pctPromo = promos.find((x) => x.type === 'porcentaje');
     const fixedPromo = promos.find((x) => x.type === 'precio_fijo');
     if (fixedPromo) {
       precioOriginal = p.precio;
       unitPrice = fixedPromo.value;
       nota = fixedPromo.nombre;
-    } else if (pctPromo) {
-      precioOriginal = p.precio;
-      descuentoPct = pctPromo.value;
-      unitPrice = Math.round(p.precio * (1 - pctPromo.value / 100));
-      nota = pctPromo.nombre;
     }
 
-    // Buscar línea pagable igual (mismo productId, precio, no gratis)
     const found = items.find(
       (it) =>
         it.productId === p.productId &&
@@ -170,14 +178,12 @@ export default function App() {
           codigo: p.codigo,
           nombre: p.nombre,
           precio: unitPrice,
-          descuentoPct,
           precioOriginal,
           nota,
         },
       ];
     }
 
-    // 2x1: si corresponde, agregar unidad gratis
     const twoXOne = promos.find((x) => x.type === '2x1');
     if (twoXOne && shouldAddFreeOn2x1(next, p.productId, twoXOne.value)) {
       next = [
@@ -201,7 +207,13 @@ export default function App() {
 
   const addProduct = (
     tId: string,
-    p: { productId: string; codigo: number | null; nombre: string; precio: number; categoria?: string }
+    p: {
+      productId: string;
+      codigo: number | null;
+      nombre: string;
+      precio: number;
+      categorias?: string[];
+    }
   ) =>
     updateTable(tId, (t) => ({
       ...t,
@@ -215,7 +227,7 @@ export default function App() {
         codigo: p.codigo,
         nombre: p.nombre,
         precio: p.precio,
-        categoria: p.categoria,
+        categorias: productCategories(p),
       });
   };
 
@@ -227,7 +239,7 @@ export default function App() {
       codigo: p.codigo,
       nombre: p.nombre,
       precio: p.precio,
-      categoria: p.categoria,
+      categorias: productCategories(p),
     });
     return true;
   };
@@ -273,7 +285,16 @@ export default function App() {
     if (!activeTable) return;
     const { total, saldo, subtotal } = tableTotals(activeTable);
     const paidNow = rows.reduce((s, r) => s + r.amount, 0);
+    // Cierra solo si se cubre el saldo de la mesa
     const isClose = paidNow >= saldo - 0.001;
+
+    // Líneas de producto (si eligió productos concretos)
+    const lineMap = new Map<string, number>();
+    rows.forEach((r) => {
+      r.lines?.forEach((l) => {
+        lineMap.set(l.itemId, (lineMap.get(l.itemId) ?? 0) + l.amount);
+      });
+    });
 
     setData((d) => {
       let clients = d.accountClients;
@@ -295,7 +316,7 @@ export default function App() {
               type: 'cargo' as const,
               amount: r.amount,
               date: nowDateTime(),
-              tableName: activeTable.name,
+              tableName: `Mesa ${activeTable.number}`,
             },
           ];
         }
@@ -306,22 +327,32 @@ export default function App() {
           time: nowTime(),
           clientName,
           clientId,
+          lines: r.lines,
         };
       });
 
       const newMovements: Movement[] = rows.map((r, i) => ({
         id: uid(),
         time: nowTime(),
-        tableName: activeTable.name,
+        tableName: `Mesa ${activeTable.number}`,
         type: (isClose ? 'Cierre de mesa' : 'Pago parcial') as Movement['type'],
         method: r.method,
         amount: r.amount,
         clientName: paymentRecords[i].clientName,
       }));
 
+      const itemsAfter = activeTable.items.map((it) => {
+        const add = lineMap.get(it.id) ?? 0;
+        if (add <= 0) return it;
+        return { ...it, paidAmount: (it.paidAmount ?? 0) + add };
+      });
+
       if (isClose && activeTable.items.length > 0) {
         const allPayments = [...activeTable.payments, ...paymentRecords];
-        const grouped = new Map<string, { method: PaymentMethod; amount: number; clientName?: string }>();
+        const grouped = new Map<
+          string,
+          { method: PaymentMethod; amount: number; clientName?: string }
+        >();
         allPayments.forEach((p) => {
           const key = p.method + (p.clientName ?? '');
           const prev = grouped.get(key);
@@ -329,15 +360,16 @@ export default function App() {
           else grouped.set(key, { method: p.method, amount: p.amount, clientName: p.clientName });
         });
         setPrintData({
-          tableName: activeTable.name,
+          tableNumber: activeTable.number,
+          tableName: defaultTableName(activeTable.number),
           items: activeTable.items,
           payments: [...grouped.values()],
           total,
           paid: allPayments.reduce((s, p) => s + p.amount, 0),
           saldo: 0,
           time: nowDateTime(),
-          descuentoMesaPct: activeTable.descuentoMesaPct,
           subtotal,
+          ajusteMonto: activeTable.ajusteMonto,
         });
         schedulePrint();
       }
@@ -349,7 +381,11 @@ export default function App() {
           accountEntries: entries,
           tables: d.tables.map((t) =>
             t.id === activeTable.id
-              ? { ...t, payments: [...t.payments, ...paymentRecords] }
+              ? {
+                  ...t,
+                  items: itemsAfter,
+                  payments: [...t.payments, ...paymentRecords],
+                }
               : t
           ),
           movements: [...d.movements, ...newMovements],
@@ -359,20 +395,27 @@ export default function App() {
       const record: CloseRecord = {
         id: uid(),
         time: nowDateTime(),
-        tableName: activeTable.name,
+        tableName: defaultTableName(activeTable.number),
+        tableNumber: activeTable.number,
         items: activeTable.items,
         payments: [...activeTable.payments, ...paymentRecords],
         total,
-        descuentoMesaPct: activeTable.descuentoMesaPct,
       };
 
+      // Reinicia mesa: limpia consumo y vuelve el nombre a "Mesa N"
       return {
         ...d,
         accountClients: clients,
         accountEntries: entries,
         tables: d.tables.map((t) =>
           t.id === activeTable.id
-            ? { ...t, items: [], payments: [], descuentoMesaPct: undefined, descuentoMesaNota: undefined }
+            ? {
+                ...t,
+                name: defaultTableName(t.number),
+                items: [],
+                payments: [],
+                ajusteMonto: undefined,
+              }
             : t
         ),
         movements: [...d.movements, ...newMovements],
@@ -406,7 +449,10 @@ export default function App() {
   const printTicket = () => {
     if (!activeTable) return;
     const { total, paid, saldo, subtotal } = tableTotals(activeTable);
-    const grouped = new Map<string, { method: PaymentMethod; amount: number; clientName?: string }>();
+    const grouped = new Map<
+      string,
+      { method: PaymentMethod; amount: number; clientName?: string }
+    >();
     activeTable.payments.forEach((p) => {
       const key = p.method + (p.clientName ?? '');
       const prev = grouped.get(key);
@@ -414,15 +460,16 @@ export default function App() {
       else grouped.set(key, { method: p.method, amount: p.amount, clientName: p.clientName });
     });
     setPrintData({
-      tableName: activeTable.name,
+      tableNumber: activeTable.number,
+      tableName: defaultTableName(activeTable.number),
       items: activeTable.items,
       payments: [...grouped.values()],
       total,
       paid,
       saldo,
       time: nowDateTime(),
-      descuentoMesaPct: activeTable.descuentoMesaPct,
       subtotal,
+      ajusteMonto: activeTable.ajusteMonto,
     });
     schedulePrint();
   };
@@ -522,12 +569,21 @@ export default function App() {
             }}
             onAdd={() =>
               setData((d) => {
-                let n = d.tables.length + 1;
-                const names = new Set(d.tables.map((t) => t.name.toLowerCase()));
-                while (names.has(`mesa ${n}`)) n++;
+                const used = new Set(d.tables.map((t) => t.number));
+                let n = 1;
+                while (used.has(n)) n++;
                 return {
                   ...d,
-                  tables: [...d.tables, { id: uid(), name: `Mesa ${n}`, items: [], payments: [] }],
+                  tables: [
+                    ...d.tables,
+                    {
+                      id: uid(),
+                      number: n,
+                      name: defaultTableName(n),
+                      items: [],
+                      payments: [],
+                    },
+                  ],
                 };
               })
             }
@@ -558,15 +614,16 @@ export default function App() {
                 let items = t.items.map((it) =>
                   it.id === itemId ? { ...it, qty: it.qty + 1 } : it
                 );
-                // Si es línea pagable y hay 2x1 activa, chequear unidad gratis
                 if (!item.esPromoGratis) {
                   const product = data.products.find((p) => p.id === item.productId);
                   const promos = activePromosForProduct(
-                    { id: item.productId, categoria: product?.categoria ?? '' },
+                    {
+                      id: item.productId,
+                      categorias: product ? productCategories(product) : [],
+                    },
                     data.promotions
                   );
                   const twoXOne = promos.find((x) => x.type === '2x1');
-                  // items ya tiene el +1; si qty pagable es múltiplo de N, corresponde gratis
                   const paidQty = items
                     .filter((i) => i.productId === item.productId && !i.esPromoGratis)
                     .reduce((s, i) => s + i.qty, 0);
@@ -604,17 +661,24 @@ export default function App() {
                 items: t.items.filter((it) => it.id !== itemId),
               }))
             }
-            onEditItem={(itemId, patch) =>
+            onEditPrice={(itemId, precio) =>
               updateTable(activeTable.id, (t) => ({
                 ...t,
-                items: t.items.map((it) => (it.id === itemId ? { ...it, ...patch } : it)),
+                items: t.items.map((it) => {
+                  if (it.id !== itemId) return it;
+                  const original = it.precioOriginal ?? it.precio;
+                  return {
+                    ...it,
+                    precio,
+                    precioOriginal: original !== precio ? original : it.precioOriginal,
+                  };
+                }),
               }))
             }
-            onSetMesaDiscount={(pct, nota) =>
+            onSetAjuste={(monto) =>
               updateTable(activeTable.id, (t) => ({
                 ...t,
-                descuentoMesaPct: pct > 0 ? pct : undefined,
-                descuentoMesaNota: pct > 0 ? nota : undefined,
+                ajusteMonto: monto,
               }))
             }
             onOpenPayment={openPayment}
@@ -660,6 +724,8 @@ export default function App() {
         {modal?.kind === 'payment' && activeTable && (
           <PaymentModal
             tableName={activeTable.name}
+            tableNumber={activeTable.number}
+            items={activeTable.items}
             total={tableTotals(activeTable).total}
             paid={tableTotals(activeTable).paid}
             saldo={tableTotals(activeTable).saldo}
@@ -688,11 +754,3 @@ export default function App() {
     </div>
   );
 }
-
-const PAYMENT_METHODS_LIST: PaymentMethod[] = [
-  'Efectivo',
-  'Mercado Pago',
-  'Transferencia',
-  'Tarjeta',
-  'Cuenta corriente',
-];
