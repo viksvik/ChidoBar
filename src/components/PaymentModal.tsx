@@ -34,11 +34,19 @@ interface MethodRow {
 interface ItemPick {
   itemId: string;
   amount: string;
+  units: number;
   selected: boolean;
 }
 
 const inputCls =
   'w-full rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-lg font-semibold text-white outline-none focus:border-amber-500';
+
+function getMaxUnits(rem: number, unit: number, qty: number): number {
+  const byQty = Math.max(1, Math.floor(qty || 1));
+  if (unit <= 0) return byQty;
+  const byRem = Math.max(1, Math.floor((rem + 0.5) / unit));
+  return Math.max(1, Math.min(byQty, byRem));
+}
 
 export default function PaymentModal({
   tableName,
@@ -61,6 +69,7 @@ export default function PaymentModal({
     openItems.map(({ it, rem }) => ({
       itemId: it.id,
       amount: String(rem),
+      units: getMaxUnits(rem, it.precio, it.qty),
       selected: false,
     }))
   );
@@ -118,8 +127,30 @@ export default function PaymentModal({
   };
 
   const setPickAmount = (itemId: string, amount: string) => {
+    const entry = openItems.find((x) => x.it.id === itemId);
+    const unit = entry?.it.precio ?? 0;
+    const parsed = parseFloat(amount.replace(',', '.')) || 0;
+    const estimatedUnits = unit > 0 ? Math.max(1, Math.round(parsed / unit)) : 1;
+
     setPicks((ps) =>
-      ps.map((p) => (p.itemId === itemId ? { ...p, amount, selected: true } : p))
+      ps.map((p) =>
+        p.itemId === itemId ? { ...p, amount, units: estimatedUnits, selected: true } : p
+      )
+    );
+  };
+
+  const setPickUnits = (itemId: string, nextUnits: number, rem: number, unit: number, qty: number) => {
+    const maxUnits = getMaxUnits(rem, unit, qty);
+    const clampedUnits = Math.max(1, Math.min(maxUnits, nextUnits));
+    const computedAmount =
+      unit > 0 ? Math.min(rem, Math.round(clampedUnits * unit)) : Math.round(rem);
+
+    setPicks((ps) =>
+      ps.map((p) =>
+        p.itemId === itemId
+          ? { ...p, units: clampedUnits, amount: String(computedAmount), selected: true }
+          : p
+      )
     );
   };
 
@@ -188,15 +219,15 @@ export default function PaymentModal({
 
       {mode === 'productos' && (
         <div className="mb-4 max-h-56 space-y-2 overflow-y-auto rounded-xl bg-zinc-950 p-3 ring-1 ring-zinc-800">
-          <p className="mb-2 text-xs font-semibold uppercase text-amber-400">
-            Marcá productos y monto (mitad de pizza, 1 unidad, etc.)
-          </p>
           {openItems.length === 0 ? (
             <p className="text-sm text-zinc-500">No hay productos pendientes.</p>
           ) : (
             openItems.map(({ it, rem }) => {
               const pick = picks.find((p) => p.itemId === it.id);
               const unit = it.precio;
+              const maxUnits = getMaxUnits(rem, unit, it.qty);
+              const currentUnits = Math.min(pick?.units ?? 1, maxUnits);
+
               return (
                 <div
                   key={it.id}
@@ -219,27 +250,66 @@ export default function PaymentModal({
                         Pendiente {fmt(rem)} · unit. {fmt(unit)}
                       </p>
                       {pick?.selected && (
-                        <div className="mt-2 flex flex-wrap gap-2">
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => setPickAmount(it.id, String(rem))}
-                            className="rounded-lg bg-zinc-800 px-2 py-1 text-xs font-semibold text-zinc-200"
+                            onClick={() => {
+                              setPicks((ps) =>
+                                ps.map((p) =>
+                                  p.itemId === it.id
+                                    ? { ...p, amount: String(rem), units: maxUnits, selected: true }
+                                    : p
+                                )
+                              );
+                            }}
+                            className="rounded-lg bg-zinc-800 px-2 py-1 text-xs font-semibold text-zinc-200 hover:bg-zinc-700"
                           >
                             Todo
                           </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPickAmount(it.id, String(Math.min(rem, Math.round(unit))))
-                            }
-                            className="rounded-lg bg-zinc-800 px-2 py-1 text-xs font-semibold text-zinc-200"
-                          >
-                            1 unidad
-                          </button>
+
+                          <div className="inline-flex items-center rounded-lg border border-zinc-700 bg-zinc-800">
+                            <button
+                              type="button"
+                              onClick={() => setPickUnits(it.id, currentUnits - 1, rem, unit, it.qty)}
+                              disabled={currentUnits <= 1}
+                              className="px-2 py-1 text-xs font-bold text-zinc-200 hover:text-white disabled:opacity-40"
+                              aria-label="Restar unidad"
+                            >
+                              -
+                            </button>
+                            <input
+                              type="number"
+                              min={1}
+                              max={maxUnits}
+                              value={currentUnits}
+                              onChange={(e) => {
+                                const val = parseInt(e.target.value, 10);
+                                setPickUnits(
+                                  it.id,
+                                  Number.isNaN(val) ? 1 : val,
+                                  rem,
+                                  unit,
+                                  it.qty
+                                );
+                              }}
+                              className="w-11 bg-transparent text-center text-xs font-bold text-white outline-none"
+                              aria-label="Cantidad de unidades a pagar"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setPickUnits(it.id, currentUnits + 1, rem, unit, it.qty)}
+                              disabled={currentUnits >= maxUnits}
+                              className="px-2 py-1 text-xs font-bold text-zinc-200 hover:text-white disabled:opacity-40"
+                              aria-label="Sumar unidad"
+                            >
+                              +
+                            </button>
+                          </div>
+
                           <button
                             type="button"
                             onClick={() => setPickAmount(it.id, String(Math.round(rem / 2)))}
-                            className="rounded-lg bg-zinc-800 px-2 py-1 text-xs font-semibold text-zinc-200"
+                            className="rounded-lg bg-zinc-800 px-2 py-1 text-xs font-semibold text-zinc-200 hover:bg-zinc-700"
                           >
                             Mitad
                           </button>
@@ -318,7 +388,6 @@ export default function PaymentModal({
                   Nombre del cliente
                 </label>
                 <input
-                  placeholder="Ej. Juan Pérez"
                   value={r.clientName}
                   onChange={(e) => onClientType(r.id, e.target.value)}
                   className={inputCls}
