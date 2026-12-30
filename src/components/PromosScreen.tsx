@@ -250,7 +250,6 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-3xl font-extrabold text-white">Promociones</h1>
-          <p className="text-zinc-400">Por cantidad o precio fijo, por producto o categoría</p>
         </div>
         <button
           onClick={openNew}
@@ -262,7 +261,7 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
 
       {promotions.length === 0 ? (
         <p className="rounded-xl border border-dashed border-zinc-800 p-10 text-center text-zinc-500">
-          No hay promociones cargadas. Creá una por cantidad.
+          No hay promociones cargadas.
         </p>
       ) : (
         <ul className="space-y-2">
@@ -325,7 +324,6 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
               <input
                 value={form.nombre}
                 onChange={(e) => setForm({ ...form, nombre: e.target.value })}
-                placeholder="Ej. 2x1 Pintas"
                 className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white outline-none focus:border-amber-500"
               />
             </div>
@@ -380,9 +378,6 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
                     className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white outline-none focus:border-amber-500"
                   />
                 </div>
-                <p className="col-span-2 text-xs text-zinc-500">
-                  Ej: N=2 y M=1 → 2x1 · N=3 y M=2 → 3x2. El descuento se aplica al monto del producto.
-                </p>
               </div>
             ) : (
               <div>
@@ -407,7 +402,7 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
               displayValue={selectedProductLabel}
               options={productOptions}
               allowEmpty
-              emptyLabel="— Ninguno (usar categoría) —"
+              emptyLabel="Seleccionar"
               onChange={(id) =>
                 setForm({
                   ...form,
@@ -425,14 +420,14 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
                 displayValue={form.categoria ?? ''}
                 options={categoryOptions}
                 allowEmpty
-                emptyLabel="— Elegí categoría —"
+                emptyLabel="Seleccionar"
                 onChange={(id) => setForm({ ...form, categoria: id || undefined })}
               />
             )}
 
             <div>
               <label className="mb-2 block text-xs font-semibold uppercase text-zinc-400">
-                Días (vacío = todos)
+                Días
               </label>
               <div className="flex flex-wrap gap-2">
                 {DIAS.map((d) => (
