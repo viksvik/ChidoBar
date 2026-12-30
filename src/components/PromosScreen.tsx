@@ -262,7 +262,7 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
 
       {promotions.length === 0 ? (
         <p className="rounded-xl border border-dashed border-zinc-800 p-10 text-center text-zinc-500">
-          No hay promociones cargadas. Creá una por cantidad (ej. de 2 pagás 1 en pintas).
+          No hay promociones cargadas. Creá una por cantidad.
         </p>
       ) : (
         <ul className="space-y-2">
@@ -344,7 +344,7 @@ export default function PromosScreen({ promotions, products, onBack, onSave }: P
                 }}
                 className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white outline-none focus:border-amber-500"
               >
-                <option value="por_cantidad">Por cantidad (de N pagás M)</option>
+                <option value="por_cantidad">Por cantidad</option>
                 <option value="precio_fijo">Precio fijo</option>
               </select>
             </div>
