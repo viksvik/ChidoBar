@@ -29,6 +29,43 @@ export default function CajaScreen({ data, onBack, onReset }: CajaScreenProps) {
   const totals = Object.fromEntries(
     PAYMENT_METHODS.map((m) => [
       m,
+      data.movements.filter((mv) => mv.method === m)import { useState } from 'react';
+import { RotateCcw, Trash2 } from 'lucide-react';
+import {
+  CAJA_METHODS,
+  PAYMENT_METHODS,
+  type AppData,
+  type PaymentMethod,
+} from '@/types';
+import { fmt } from '@/lib/utils';
+
+interface CajaScreenProps {
+  data: AppData;
+  onBack: () => void;
+  onReset: () => void;
+  onDeleteArchive?: (archiveId: string) => void;
+}
+
+const methodColor: Record<PaymentMethod, string> = {
+  Efectivo: 'bg-emerald-600',
+  'Mercado Pago': 'bg-sky-600',
+  Transferencia: 'bg-indigo-600',
+  Tarjeta: 'bg-rose-600',
+  'Cuenta corriente': 'bg-amber-600',
+};
+
+export default function CajaScreen({
+  data,
+  onBack,
+  onReset,
+  onDeleteArchive,
+}: CajaScreenProps) {
+  const [confirming, setConfirming] = useState(false);
+  const [showArchives, setShowArchives] = useState(false);
+
+  const totals = Object.fromEntries(
+    PAYMENT_METHODS.map((m) => [
+      m,
       data.movements.filter((mv) => mv.method === m).reduce((s, mv) => s + mv.amount, 0),
     ])
   ) as Record<PaymentMethod, number>;
@@ -129,8 +166,8 @@ export default function CajaScreen({ data, onBack, onReset }: CajaScreenProps) {
           Archivo de noches anteriores ({data.nightArchives.length}){' '}
           {showArchives ? '▾' : '▸'}
         </button>
-        {showArchives && (
-          data.nightArchives.length === 0 ? (
+        {showArchives &&
+          (data.nightArchives.length === 0 ? (
             <p className="rounded-xl border border-dashed border-zinc-800 p-6 text-center text-zinc-500">
               Al reiniciar el turno, el resumen de la noche se guarda acá por al menos 2 semanas.
             </p>
@@ -146,9 +183,26 @@ export default function CajaScreen({ data, onBack, onReset }: CajaScreenProps) {
                       <p className="font-bold text-white">{arch.label}</p>
                       <p className="text-xs text-zinc-500">{arch.closedAt}</p>
                     </div>
-                    <p className="text-xl font-extrabold text-amber-300">
-                      {fmt(arch.grandTotal)}
-                    </p>
+                    <div className="flex items-center gap-3">
+                      <p className="text-xl font-extrabold text-amber-300">
+                        {fmt(arch.grandTotal)}
+                      </p>
+                      {onDeleteArchive && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm(`¿Borrar "${arch.label}" del archivo?`)) {
+                              onDeleteArchive(arch.id);
+                            }
+                          }}
+                          className="rounded-lg bg-zinc-800 p-2 text-zinc-400 transition hover:bg-red-500/20 hover:text-red-400"
+                          title="Borrar noche archivada"
+                          aria-label="Borrar noche archivada"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div className="flex flex-wrap gap-2 text-xs">
                     {PAYMENT_METHODS.map((m) =>
@@ -165,8 +219,7 @@ export default function CajaScreen({ data, onBack, onReset }: CajaScreenProps) {
                 </div>
               ))}
             </div>
-          )
-        )}
+          ))}
       </div>
 
       {confirming && (
